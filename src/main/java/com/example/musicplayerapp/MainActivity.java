@@ -9,6 +9,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.widget.Toast;
@@ -28,7 +30,10 @@ import java.util.List;
 
 public class MainActivity extends AppCompatActivity implements SongAdapter.OnItemClickListener {
     private ActivityMainBinding binding;
-    private final List<Song> songList = new ArrayList<>();
+    private final List<Song> songList = new ArrayList<>();      // повний список
+    private final List<Song> filteredList = new ArrayList<>();  // відфільтрований
+
+    private SongAdapter adapter;
 
     private static int lastPlayedIndex = -1;
     private static List<Song> lastSongList = null;
@@ -60,7 +65,38 @@ public class MainActivity extends AppCompatActivity implements SongAdapter.OnIte
 
         binding.btnBackToPlayer.setOnClickListener(v -> goToPlayer());
 
+        // ─── Кнопка «Статистика» ──────────────────────────────────────
+        binding.btnStats.setOnClickListener(v ->
+                startActivity(new Intent(this, StatsActivity.class)));
+
+        // ─── Пошук ───────────────────────────────────────────────────
+        binding.searchSongs.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+            @Override public void afterTextChanged(Editable s) {}
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                filterSongs(s.toString());
+            }
+        });
+
         checkPermissionAndLoadSongs();
+    }
+
+    // ─── Фільтрація списку ────────────────────────────────────────────────
+    private void filterSongs(String query) {
+        String q = query.trim().toLowerCase();
+        filteredList.clear();
+        if (q.isEmpty()) {
+            filteredList.addAll(songList);
+        } else {
+            for (Song song : songList) {
+                if (song.getTitle().toLowerCase().contains(q)
+                        || song.getArtist().toLowerCase().contains(q)) {
+                    filteredList.add(song);
+                }
+            }
+        }
+        adapter.notifyDataSetChanged();
     }
 
     @Override
@@ -77,14 +113,9 @@ public class MainActivity extends AppCompatActivity implements SongAdapter.OnIte
         );
     }
 
-    /**
-     * Перехід назад до плеєра БЕЗ передачі SONG_LIST/SONG_INDEX —
-     * PlayerActivity вже запущена і грає, просто виводимо її на передній план.
-     */
     private void goToPlayer() {
         if (lastSongList == null || lastPlayedIndex < 0) return;
         Intent intent = new Intent(this, PlayerActivity.class);
-        // Тільки REORDER_TO_FRONT — БЕЗ extra, щоб onNewIntent не перезапустив трек
         intent.setFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         startActivity(intent);
         overridePendingTransition(android.R.anim.slide_in_left, android.R.anim.slide_out_right);
@@ -123,7 +154,6 @@ public class MainActivity extends AppCompatActivity implements SongAdapter.OnIte
         List<Song> songs = new ArrayList<>();
         Uri uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
         String sortOrder = MediaStore.Audio.Media.TITLE + " ASC";
-
         try (Cursor cursor = getContentResolver().query(uri, null, null, null, sortOrder)) {
             if (cursor != null) {
                 int idColumn     = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
@@ -131,7 +161,6 @@ public class MainActivity extends AppCompatActivity implements SongAdapter.OnIte
                 int artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
                 int dataColumn   = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA);
                 int albumIdColumn= cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID);
-
                 while (cursor.moveToNext()) {
                     long id      = cursor.getLong(idColumn);
                     String title = cursor.getString(titleColumn);
@@ -156,7 +185,17 @@ public class MainActivity extends AppCompatActivity implements SongAdapter.OnIte
                 (path, uri) -> runOnUiThread(() -> {
                     songList.clear();
                     songList.addAll(getSongs());
-                    SongAdapter adapter = new SongAdapter(songList, this);
+
+                    filteredList.clear();
+                    filteredList.addAll(songList);
+
+                    // Зберігаємо поточний пошуковий запит при оновленні
+                    String currentQuery = binding.searchSongs.getText().toString();
+                    if (!currentQuery.isEmpty()) {
+                        filterSongs(currentQuery);
+                    }
+
+                    adapter = new SongAdapter(filteredList, this);
                     binding.recycleVievSongs.setAdapter(adapter);
                 })
         );
@@ -164,12 +203,17 @@ public class MainActivity extends AppCompatActivity implements SongAdapter.OnIte
 
     @Override
     public void onItemClick(int position) {
-        lastPlayedIndex = position;
+        // position відповідає filteredList → шукаємо реальний індекс у songList
+        Song clicked = filteredList.get(position);
+        int realIndex = songList.indexOf(clicked);
+        if (realIndex < 0) realIndex = position;
+
+        lastPlayedIndex = realIndex;
         lastSongList = new ArrayList<>(songList);
 
         Intent intent = new Intent(this, PlayerActivity.class);
         intent.putParcelableArrayListExtra("SONG_LIST", new ArrayList<>(songList));
-        intent.putExtra("SONG_INDEX", position);
+        intent.putExtra("SONG_INDEX", realIndex);
         intent.setFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         startActivity(intent);
     }

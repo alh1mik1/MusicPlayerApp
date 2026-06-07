@@ -38,6 +38,17 @@ public class PlayerActivity extends AppCompatActivity {
     // ─── Режим повтору ────────────────────────────────────────────────────
     private boolean isRepeat = false;
 
+    // ─── Статистика ───────────────────────────────────────────────────────
+    private StatsManager statsManager;
+    /**
+     * Мінімальна кількість мілісекунд прослуховування,
+     * після якої зараховується одне відтворення (~20 секунд).
+     */
+    private static final int MIN_LISTEN_MS = 20_000;
+    private long listenStartMs = 0;      // коли почали грати поточний трек
+    private long accumulatedMs = 0;      // накопичений час (після паузи / resume)
+    private boolean statsCounted = false; // чи вже зараховано для цього завантаження
+
     private static final int SWIPE_THRESHOLD = 100;
     private static final int SWIPE_VELOCITY_THRESHOLD = 100;
     private GestureDetectorCompat gestureDetector;
@@ -62,6 +73,8 @@ public class PlayerActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         binding = ActivityPlayerBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+
+        statsManager = new StatsManager(this);
 
         songList = getIntent().getParcelableArrayListExtra("SONG_LIST");
         currentIndex = getIntent().getIntExtra("SONG_INDEX", 0);
@@ -161,16 +174,13 @@ public class PlayerActivity extends AppCompatActivity {
             loadSong(currentIndex);
         });
 
-        // ─── Кнопка повтору ───────────────────────────────────────────────
         binding.btnRepeat.setOnClickListener(v -> {
             isRepeat = !isRepeat;
-            // Активний стан — підсвічуємо кнопку (alpha або tint)
             binding.btnRepeat.setAlpha(isRepeat ? 1.0f : 0.35f);
             Toast.makeText(this,
                     isRepeat ? "Повтор увімкнено" : "Повтор вимкнено",
                     Toast.LENGTH_SHORT).show();
         });
-        // Початковий вигляд — напівпрозора (вимкнено)
         binding.btnRepeat.setAlpha(0.35f);
 
         binding.seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -205,6 +215,10 @@ public class PlayerActivity extends AppCompatActivity {
 
         MainActivity.updateLastPlayed(index, songList);
 
+        // Скидаємо лічильник часу для нового треку
+        accumulatedMs = 0;
+        statsCounted = false;
+
         mediaPlayer = new MediaPlayer();
         try {
             mediaPlayer.setDataSource(song.getData());
@@ -215,20 +229,25 @@ public class PlayerActivity extends AppCompatActivity {
                 binding.seekBar.setProgress(0);
                 binding.textCurrentTime.setText("0:00");
                 mp.start();
+                listenStartMs = System.currentTimeMillis(); // старт відліку
                 binding.btnPlayPause.setImageResource(R.drawable.ic_pause);
                 handler.post(updateSeekBar);
                 setupVisualizer();
             });
             mediaPlayer.setOnCompletionListener(mp -> {
+                // Зараховуємо прослуховування при завершенні треку
+                countListenIfNeeded(song, true);
+
                 if (isRepeat) {
-                    // Повторюємо поточний трек — просто seekTo(0) і start(),
-                    // без повного перезавантаження (плавно, без затримки)
                     mp.seekTo(0);
                     mp.start();
                     binding.seekBar.setProgress(0);
                     binding.textCurrentTime.setText("0:00");
+                    // При повторі — скидаємо для наступного циклу
+                    accumulatedMs = 0;
+                    statsCounted = false;
+                    listenStartMs = System.currentTimeMillis();
                 } else {
-                    // Звичайний перехід до наступного
                     currentIndex = (currentIndex + 1) % songList.size();
                     loadSong(currentIndex);
                 }
@@ -243,14 +262,40 @@ public class PlayerActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * Зараховує +1 до статистики, якщо трек слухали достатньо довго.
+     * @param force — true при onCompletion (вважаємо за повне прослуховування)
+     */
+    private void countListenIfNeeded(Song song, boolean force) {
+        if (statsCounted) return;
+        long total = accumulatedMs;
+        if (listenStartMs > 0) {
+            total += System.currentTimeMillis() - listenStartMs;
+        }
+        if (force || total >= MIN_LISTEN_MS) {
+            statsManager.increment(song);
+            statsCounted = true;
+        }
+    }
+
     private void togglePlayPause() {
         if (mediaPlayer == null) return;
+        Song current = songList.get(currentIndex);
         if (mediaPlayer.isPlaying()) {
+            // Пауза — накопичуємо час
+            if (listenStartMs > 0) {
+                accumulatedMs += System.currentTimeMillis() - listenStartMs;
+                listenStartMs = 0;
+            }
+            // Перевіряємо, чи вже набрали мінімум
+            countListenIfNeeded(current, false);
+
             mediaPlayer.pause();
             binding.btnPlayPause.setImageResource(R.drawable.ic_play);
             handler.removeCallbacks(updateSeekBar);
             if (visualizer != null) visualizer.setEnabled(false);
         } else {
+            listenStartMs = System.currentTimeMillis(); // продовжуємо відлік
             mediaPlayer.start();
             binding.btnPlayPause.setImageResource(R.drawable.ic_pause);
             handler.post(updateSeekBar);
@@ -291,6 +336,7 @@ public class PlayerActivity extends AppCompatActivity {
             mediaPlayer.release();
             mediaPlayer = null;
         }
+        listenStartMs = 0;
     }
 
     @Override

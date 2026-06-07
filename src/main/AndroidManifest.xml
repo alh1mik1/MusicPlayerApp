@@ -18,16 +18,14 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!--
-            singleTop: якщо Activity вже на стеку — не створюємо нову,
-            а викликаємо onNewIntent(). Це щоб музика не
-            перезапускалась при поверненні через FAB або свайп.
-        -->
         <activity android:name=".MainActivity"
             android:exported="false"
             android:launchMode="singleTop"/>
         <activity android:name=".PlayerActivity"
             android:exported="false"
             android:launchMode="singleTop"/>
+        <!-- Екран статистики прослуховувань -->
+        <activity android:name=".StatsActivity"
+            android:exported="false"/>
     </application>
 </manifest>

@@ -17,11 +17,14 @@
         app:layout_constraintTop_toTopOf="parent"
         app:srcCompat="@drawable/bg" />
 
+    <!-- ─── Заголовок ─────────────────────────────────────────────────── -->
     <TextView
         android:id="@+id/textView"
-        android:layout_width="165dp"
+        android:layout_width="0dp"
         android:layout_height="35dp"
         android:layout_marginTop="48dp"
+        android:layout_marginStart="56dp"
+        android:layout_marginEnd="56dp"
         android:text="@string/explorer_artist"
         android:textAlignment="center"
         android:textColor="@color/white"
@@ -31,6 +34,45 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
+    <!-- Кнопка статистики (права сторона заголовка) -->
+    <ImageButton
+        android:id="@+id/btnStats"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginTop="46dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/ic_bar_chart_24"
+        android:contentDescription="Статистика"
+        app:tint="@color/white"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- ─── Рядок пошуку ──────────────────────────────────────────────── -->
+    <EditText
+        android:id="@+id/searchSongs"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/search_bg"
+        android:drawableStart="@drawable/ic_search_24"
+        android:drawablePadding="8dp"
+        android:hint="Пошук за назвою або виконавцем…"
+        android:imeOptions="actionSearch"
+        android:inputType="text"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:singleLine="true"
+        android:textColor="@color/white"
+        android:textColorHint="#80FFFFFF"
+        android:textSize="15sp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/textView" />
+
+    <!-- ─── Список треків ─────────────────────────────────────────────── -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recycleVievSongs"
         android:layout_width="match_parent"
@@ -38,13 +80,9 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/textView" />
+        app:layout_constraintTop_toBottomOf="@+id/searchSongs" />
 
-    <!--
-        FAB-кнопка "Повернутись до плеєра".
-        Видима тільки коли є активний трек (керується з MainActivity.java).
-        Свайп вліво по екрану робить те саме.
-    -->
+    <!-- FAB — повернутись до плеєра -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/btnBackToPlayer"
         android:layout_width="wrap_content"
