@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">MusicPlayerApp</string>
+    <string name="get_started">Get Started</string>
+    <string name="explorer_artist">Explorer Artist</string>
+</resources>
